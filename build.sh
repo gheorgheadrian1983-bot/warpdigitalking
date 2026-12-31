@@ -266,6 +266,98 @@ for l,(p,u) in epk.items():
         base.write_text(h,encoding="utf-8")
 print("EPK: RO/EN, direct album and radio links, booking concept and contact")
 
+
+# WARP BRAND IDENTITY V1.3: one stable artist identity across all languages.
+artist_id=origin+"/#artist"
+website_id=origin+"/#website"
+identity_urls=[
+    "https://www.youtube.com/channel/UCxbOiccsqwnsT2qlZjlJ9uw",
+    "https://www.tiktok.com/@digital.king59",
+    "https://wiredairadio.com/artist/3b2d1499-fb0c-4124-9c24-db004c1a1bfc"]
+album_urls=[
+    ("ONE","https://open.spotify.com/album/2FQchjhEADDu1rH8qK7FZH"),
+    ("THE SOUND","https://open.spotify.com/album/5JiLuTv8EyujaSZdTK5Fjv")]
+identity_types={"Person","WebSite","WebPage","ProfilePage","CollectionPage"}
+def prune_identity(obj):
+    # Replace old site/artist/page nodes; preserve unrelated structured data.
+    if isinstance(obj,list):
+        return [v for x in obj if (v:=prune_identity(x)) is not None]
+    if not isinstance(obj,dict): return obj
+    ts=obj.get("@type",[])
+    ts=[ts] if isinstance(ts,str) else ts
+    if isinstance(ts,list) and any(t in identity_types for t in ts): return None
+    if "@graph" in obj:
+        graph=prune_identity(obj["@graph"])
+        if not graph and set(obj)<= {"@context","@graph"}: return None
+        return dict(obj,**{"@graph":graph})
+    return obj
+
+def replace_identity_script(m):
+    if attr(m.group(1),"type").lower()!="application/ld+json": return m.group(0)
+    try: obj=json.loads(m.group(2))
+    except ValueError:
+        print("Warning: retaining unparseable pre-existing JSON-LD")
+        return m.group(0)
+    kept=prune_identity(obj)
+    return ld(kept) if kept else ""
+
+def replace_meta(h, key, value, prop=False):
+    a="property" if prop else "name"
+    h=remove_tags(h,"meta",lambda x:x.get(a,"").lower()==key)
+    return in_head(h,'<meta '+a+'="'+key+'" content="'+escape(value,quote=True)+'">')
+
+for group in (pages,music,tt,epk):
+    for l,(p,u) in group.items():
+        ro=l=="ro"; own=origin+u
+        h=p.read_text(encoding="utf-8")
+        artist_description=("WARP Digital King este numele artistic al lui Adrian Gheorghe, creator independent de muzică electronică, EDM și producții audiovizuale asistate de AI, din București, România." if ro else "WARP Digital King is the artistic name of Adrian Gheorghe, an independent electronic music and EDM creator from Bucharest, Romania, working with AI-assisted audiovisual production.")
+        if group is pages:
+            title=("WARP Digital King | Adrian Gheorghe – artist de muzică electronică" if ro else "WARP Digital King | Adrian Gheorghe – Electronic Music Artist")
+            page_description=artist_description
+            h=re.sub(r"<title\b[^>]*>.*?</title\s*>",lambda m:"<title>"+escape(title)+"</title>",h,count=1,flags=re.I|re.S)
+        else:
+            title=unescape(re.search(r"<title\b[^>]*>(.*?)</title\s*>",h,re.I|re.S).group(1))
+            page_description=next((attr(m.group(),"content") for m in re.finditer(r"<meta\b[^>]*>",h,re.I) if attr(m.group(),"name").lower()=="description"),artist_description)
+        for k,v,prop in [("description",page_description,False),("og:site_name","WARP Digital King",True),("og:title",title,True),("og:description",page_description,True),("twitter:title",title,False),("twitter:description",page_description,False)]:
+            h=replace_meta(h,k,v,prop)
+        # Keep visible identity and direct links consistent with structured data.
+        if group is pages:
+            parser=Links(); parser.feed(h)
+            existing={link.rstrip("/") for link,label in parser.links}
+            candidates=[("YouTube","https://www.youtube.com/channel/UCxbOiccsqwnsT2qlZjlJ9uw"),("TikTok",identity_urls[1]),("Wired AI Radio",identity_urls[2])]+[(name+" – Spotify",link) for name,link in album_urls]
+            if any(x.lower().rstrip("/")=="https://www.youtube.com/@warpdigitalking" for x in existing):
+                candidates=[(n,v) for n,v in candidates if n!="YouTube"]
+            missing=[(n,v) for n,v in candidates if v.rstrip("/") not in existing]
+            items=" · ".join('<a href="'+escape(v,quote=True)+'">'+escape(n)+'</a>' for n,v in missing)
+            block='<section id="warp-artist-identity" aria-label="'+("Identitate artistică" if ro else "Artist identity")+'" style="max-width:70rem;margin:1.5rem auto;padding:0 1rem"><h2>WARP Digital King – Adrian Gheorghe</h2><p>'+escape(artist_description)+'</p>'
+            if items: block+="<p>"+items+"</p>"
+            block+='</section>'
+            if not re.search(r'id=["\']warp-artist-identity["\']',h):
+                if re.search(r"</main\s*>",h,re.I): h=re.sub(r"</main\s*>",lambda m:block+m.group(),h,count=1,flags=re.I)
+                else: h=re.sub(r"</body\s*>",lambda m:block+m.group(),h,count=1,flags=re.I)
+            # Update obsolete album description from the original homepage.
+            h=h.replace("Linkul individual al albumului va fi adăugat după confirmare.","Linkul albumului este disponibil în catalogul muzical.").replace("A dedicated album link will be added once confirmed.","The album link is available in the music catalog.")
+        h=re.sub(r"<script\b([^>]*)>(.*?)</script\s*>",replace_identity_script,h,flags=re.I|re.S)
+        person={"@type":"Person","@id":artist_id,"name":"WARP Digital King","alternateName":["Adrian Gheorghe","@WarpDigitalKing","@digital.king59"],"url":origin+"/","description":artist_description,"sameAs":identity_urls}
+        website={"@type":"WebSite","@id":website_id,"name":"WARP Digital King","url":origin+"/","inLanguage":["ro","en"],"publisher":{"@id":artist_id}}
+        page={"@type":"CollectionPage" if group in (music,tt) else "WebPage","@id":own+"#webpage","url":own,"name":title,"description":page_description,"inLanguage":l,"isPartOf":{"@id":website_id},"about":{"@id":artist_id}}
+        if group is pages or group is epk:
+            page["mainEntity"]={"@id":artist_id}
+        graph=[person,website,page]
+        # Albums are releases, not sameAs identity profiles.
+        if group is music or group is epk:
+            for name,link in album_urls:
+                graph.append({"@type":"MusicAlbum","@id":link,"name":name,"url":link,"byArtist":{"@id":artist_id}})
+            page["mentions"]=[{"@id":link} for name,link in album_urls]
+        payload={"@context":"https://schema.org","@graph":graph}
+        h=in_head(h,ld(payload))
+        assert json.loads(json.dumps(payload))==payload
+        assert artist_id in h and website_id in h
+        assert len([m for m in re.finditer(r"<meta\b[^>]*>",h,re.I) if attr(m.group(),"property")=="og:site_name"])==1
+        p.write_text(h,encoding="utf-8")
+        print("BRAND IDENTITY PASS",u,"stable Person + WebSite IDs, social links, localized metadata")
+print("WARP BRAND IDENTITY V1.3: eight pages, three identity profiles, two release links")
+
 # Retain valid existing sitemap destinations, with one entry per canonical path.
 ns="http://www.sitemaps.org/schemas/sitemap/0.9"
 ET.register_namespace("",ns)
