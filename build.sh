@@ -180,6 +180,53 @@ for l,(p,u) in music.items():
     p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(s,encoding="utf-8")
 
+
+# TikTok catalog: historical identified titles and official profile embed.
+tt={"ro":(root/"tiktok/index.html","/tiktok/"),"en":(root/"en/tiktok/index.html","/en/tiktok/")}
+profile="https://www.tiktok.com/@digital.king59"
+# Titles previously identified from the artist's posts or supplied by the artist.
+# No fabricated video IDs or assumption that each title has a distinct current live post.
+known_titles=["Secret Above the Clouds","Digital Empire","Sky Reverse","The Sound","Above the Clouds Remix","Beyond Impossible","Slow Motion Love","Christmas Is Coming","LAMBA — Electronic Chill Remix","Dans Dabke","Cerul albastru (varianta 2)","WARNING!!! DJ PLAYING TONIGHT","Hipnotic","WARP – Since 2050, Made in Saturn"]
+known_titles=list(dict.fromkeys(known_titles))
+known_links=["https://vm.tiktok.com/ZN8VxMyGe/","https://vm.tiktok.com/ZN8qFR2Mw/"]
+for l,(p,u) in tt.items():
+    ro=l=="ro"; other="en" if ro else "ro"
+    title=("Catalog TikTok | " if ro else "TikTok catalog | ")+"WARP Digital King"
+    description=("Descoperă muzica și videoclipurile WARP Digital King pe TikTok, profilul oficial și o arhivă parțială a titlurilor identificate." if ro else "Discover WARP Digital King on TikTok, the official profile and a partial archive of previously identified titles.")
+    label="Catalog TikTok" if ro else "TikTok catalog"
+    intro="Muzică și videoclipuri de pe profilul @digital.king59." if ro else "Music and videos from @digital.king59."
+    note="Arhivă parțială: titluri identificate anterior, nu o listă verificată integral a postărilor actuale. Titlurile originale sunt păstrate; linkurile individuale lipsă nu sunt inventate." if ro else "Partial archive: previously identified titles, not a fully verified list of current posts. Original titles are preserved; missing individual links are not invented."
+    embednote="Încarcă profilul TikTok pentru a vedea până la 10 videoclipuri recente, în funcție de disponibilitate. Aceasta conectează browserul la TikTok." if ro else "Load the TikTok profile to see up to 10 recent videos, subject to availability. This connects your browser to TikTok."
+    load="Încarcă profilul TikTok" if ro else "Load TikTok profile"
+    search="Caută în catalog" if ro else "Search catalog"
+    heading="Titluri identificate anterior" if ro else "Previously identified titles"
+    linkheading="Linkuri video furnizate de artist" if ro else "Video links supplied by the artist"
+    cards="".join('<li>'+escape(t)+'</li>' for t in known_titles)
+    links="".join('<li><a href="'+escape(h,quote=True)+'">'+("Deschide videoclipul " if ro else "Open video ")+str(i+1)+'</a></li>' for i,h in enumerate(known_links))
+    embed='<blockquote class="tiktok-embed" cite="'+profile+'" data-unique-id="digital.king59" data-embed-type="creator" style="max-width:720px;width:100%;margin:1rem 0"><section><a href="'+profile+'">@digital.king59</a></section></blockquote>'
+    js="""<script>
+(function(){
+const q=document.getElementById('tt-search'), rows=Array.from(document.querySelectorAll('#tt-titles li')), count=document.getElementById('tt-count');
+q.addEventListener('input',function(){const term=q.value.trim().toLocaleLowerCase();let n=0;rows.forEach(function(r){r.hidden=!r.textContent.toLocaleLowerCase().includes(term);if(!r.hidden)n++;});count.textContent=n+' / '+rows.length;});
+const b=document.getElementById('tt-load');b.addEventListener('click',function(){if(document.getElementById('tt-script'))return;document.getElementById('tt-embed').hidden=false;const s=document.createElement('script');s.id='tt-script';s.async=true;s.src='https://www.tiktok.com/embed.js';document.head.appendChild(s);b.disabled=true;});
+})();
+</script>"""
+    extra_css='<style>[hidden]{display:none!important}input,button{font:inherit;padding:.65rem .85rem;border:1px solid #a68d58;border-radius:.35rem;background:#1b1a20;color:#fff;max-width:100%}button{cursor:pointer}button:disabled{opacity:.7}.tt-profile{display:inline-block;margin:.6rem 0}.tt-count{margin-left:.5rem}</style>'
+    s='<!doctype html><html lang="'+l+'"><head><meta charset="utf-8"><title>'+escape(title)+'</title>'+catalog_css+extra_css+'</head><body><header><a class="brand" href="'+pages[l][1]+'">WARP DIGITAL KING</a><nav aria-label="'+("Navigare" if ro else "Navigation")+'"><a href="'+pages[l][1]+'">'+("Acasă" if ro else "Home")+'</a><a href="'+music[l][1]+'">'+("Muzică" if ro else "Music")+'</a><a href="'+tt[other][1]+'" hreflang="'+other+'" lang="'+other+'">'+("English" if ro else "Română")+'</a></nav></header><main><p class="eyebrow">WARP DIGITAL KING / 2027</p><h1>'+label+'</h1><p>'+intro+'</p><a class="tt-profile" href="'+profile+'">'+("Vezi toate postările pe TikTok" if ro else "View all posts on TikTok")+' · @digital.king59</a><h2>'+("Videoclipuri recente" if ro else "Recent videos")+'</h2><p>'+embednote+'</p><button id="tt-load" type="button">'+load+'</button><div id="tt-embed" hidden>'+embed+'</div><h2>'+heading+'</h2><p>'+note+'</p><label for="tt-search">'+search+'</label> <input type="search" id="tt-search"><span class="tt-count" id="tt-count" aria-live="polite">'+str(len(known_titles))+' / '+str(len(known_titles))+'</span><ul id="tt-titles">'+cards+'</ul><h2>'+linkheading+'</h2><ul>'+links+'</ul></main><footer><a href="'+pages[l][1]+'">'+("Site oficial" if ro else "Official website")+'</a></footer>'+js+'</body></html>'
+    s=metadata(s,l,tt,title,description,True)
+    s=in_head(s,ld({"@context":"https://schema.org","@type":"CollectionPage","url":origin+u,"name":title,"description":description,"inLanguage":l,"about":{"@type":"Person","name":"WARP Digital King","sameAs":[profile]}}))
+    s=accessible(s,l)
+    p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text(s,encoding="utf-8")
+    for base,_ in (pages[l],music[l]):
+        h=base.read_text(encoding="utf-8")
+        link='<a class="warp-catalog-link" href="'+u+'">'+label+'</a>'
+        if 'href="'+u+'"' not in h:
+            if re.search(r"</nav\s*>",h,re.I): h=re.sub(r"</nav\s*>",lambda m:link+m.group(),h,count=1,flags=re.I)
+            else: h=re.sub(r"</body\s*>",lambda m:'<p>'+link+'</p>'+m.group(),h,count=1,flags=re.I)
+            base.write_text(h,encoding="utf-8")
+print("TikTok catalog:",len(known_titles),"historically identified titles;",len(known_links),"artist supplied video links; full profile linked")
+
 # Retain valid existing sitemap destinations, with one entry per canonical path.
 ns="http://www.sitemaps.org/schemas/sitemap/0.9"
 ET.register_namespace("",ns)
@@ -198,7 +245,7 @@ for node in old.getroot():
     if dest.is_file() and dest.resolve().is_relative_to(root.resolve()) and dest.suffix==".html":
         if path.endswith("/index.html"): path=path[:-10]
         urls[origin+path]=True
-for p,u in list(pages.values())+list(music.values()): urls[origin+u]=True
+for p,u in list(pages.values())+list(music.values())+list(tt.values()): urls[origin+u]=True
 tree=ET.Element("{"+ns+"}urlset")
 for url in sorted(urls):
     e=ET.SubElement(tree,"{"+ns+"}url"); ET.SubElement(e,"{"+ns+"}loc").text=url
@@ -206,7 +253,7 @@ ET.ElementTree(tree).write(sitemap,encoding="utf-8",xml_declaration=True)
 (root/"robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: "+origin+"/sitemap.xml\n",encoding="utf-8")
 assert verification.read_bytes()==verification_before
 assert len(ET.parse(sitemap).getroot())==len(urls)
-for l,(p,u) in list(pages.items())+list(music.items()):
+for l,(p,u) in list(pages.items())+list(music.items())+list(tt.items()):
     h=p.read_text(encoding="utf-8")
     links=[attrs(m.group()) for m in re.finditer(r"<link\b[^>]*>",h,re.I)]
     canonical=[a.get("href") for a in links if "canonical" in a.get("rel","").lower().split()]
