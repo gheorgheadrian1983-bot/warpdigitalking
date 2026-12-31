@@ -12,3 +12,208 @@ done
 test -s public/index.html
 test -s public/en/index.html
 test -s public/google73a29a8ee3329290.html
+
+# WARP GLOBAL SEO 2027: deterministic, dependency-free static-site enhancement.
+python3 - "$origin" <<'PY'
+from pathlib import Path
+from html import escape, unescape
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, urljoin
+import json, re, sys, xml.etree.ElementTree as ET
+
+root = Path("public")
+origin = sys.argv[1].rstrip("/")
+assert urlsplit(origin).scheme == "https"
+pages = {"ro": (root/"index.html", "/"), "en": (root/"en/index.html", "/en/")}
+music = {"ro": (root/"music/index.html", "/music/"), "en": (root/"en/music/index.html", "/en/music/")}
+raw = {k:p.read_text(encoding="utf-8") for k,(p,u) in pages.items()}
+verification = root/"google73a29a8ee3329290.html"
+verification_before = verification.read_bytes()
+assert verification_before
+for p in (root/"robots.txt", root/"sitemap.xml"):
+    print("Original", p.name, p.read_text(encoding="utf-8")[:1800])
+
+def attrs(tag):
+    return {m.group(1).lower():unescape(m.group(2) or m.group(3) or m.group(4) or "") for m in re.finditer(r'''([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))''',tag)}
+
+def attr(tag, name):
+    return attrs(tag).get(name, "")
+
+def remove_tags(s, name, test):
+    return re.sub(r"<"+name+r"\b[^>]*>",lambda m:"" if test(attrs(m.group(0))) else m.group(0),s,flags=re.I)
+
+def in_head(s, markup):
+    assert re.search(r"</head\s*>",s,re.I), "Missing head"
+    return re.sub(r"</head\s*>",lambda m:markup+"\n"+m.group(),s,count=1,flags=re.I)
+
+def ld(obj):
+    return '<script type="application/ld+json">'+json.dumps(obj,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c")+'</script>'
+
+def existing_types(s):
+    out=set()
+    def walk(v):
+        if isinstance(v,dict):
+            t=v.get("@type",[])
+            out.update([t] if isinstance(t,str) else [x for x in t if isinstance(x,str)] if isinstance(t,list) else [])
+            for x in v.values(): walk(x)
+        elif isinstance(v,list):
+            for x in v: walk(x)
+    for m in re.finditer(r"<script\b([^>]*)>(.*?)</script\s*>",s,re.I|re.S):
+        if attr(m.group(1),"type").lower()=="application/ld+json":
+            try: walk(json.loads(m.group(2)))
+            except (ValueError,TypeError): print("Warning: pre-existing JSON-LD could not be parsed")
+    return out
+
+def metadata(s, lang, paths, title, description, new=False):
+    own=origin+paths[lang][1]
+    s=re.sub(r"<html\b[^>]*>",lambda m:re.sub(r'''\s+lang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)''',"",m.group(),flags=re.I)[:-1]+' lang="'+lang+'">',s,count=1,flags=re.I)
+    s=remove_tags(s,"link",lambda a: "canonical" in a.get("rel","").lower().split() or ("alternate" in a.get("rel","").lower().split() and "hreflang" in a))
+    managed={"og:url","og:locale","og:locale:alternate"}
+    s=remove_tags(s,"meta",lambda a:a.get("name","").lower() in {"robots","googlebot"} or a.get("property","").lower() in managed)
+    tags=['<link rel="canonical" href="'+escape(own,quote=True)+'">']
+    for l in ("ro","en"):
+        tags.append('<link rel="alternate" hreflang="'+l+'" href="'+escape(origin+paths[l][1],quote=True)+'">')
+    tags.append('<link rel="alternate" hreflang="x-default" href="'+escape(origin+paths["ro"][1],quote=True)+'">')
+    tags.append('<meta name="robots" content="index, follow, max-image-preview:large">')
+    def has_meta(n):
+        return any((attr(m.group(),"name") or attr(m.group(),"property")).lower()==n for m in re.finditer(r"<meta\b[^>]*>",s,re.I))
+    if not re.search(r"<title\b[^>]*>.+?</title>",s,re.I|re.S):
+        tags.append("<title>"+escape(title)+"</title>")
+    if not has_meta("description"):
+        tags.append('<meta name="description" content="'+escape(description,quote=True)+'">')
+    if not has_meta("viewport"):
+        tags.append('<meta name="viewport" content="width=device-width, initial-scale=1">')
+    for key,value in {"og:title":title,"og:description":description,"og:type":"website","og:site_name":"WARP Digital King","og:url":own,"og:locale":"ro_RO" if lang=="ro" else "en_US","og:locale:alternate":"en_US" if lang=="ro" else "ro_RO"}.items():
+        if not has_meta(key): tags.append('<meta property="'+key+'" content="'+escape(value,quote=True)+'">')
+    if not has_meta("twitter:card"): tags.append('<meta name="twitter:card" content="summary">')
+    return in_head(s,"\n".join(tags))
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.links=[]; self.cur=None
+    def handle_starttag(self,t,a):
+        if t=="a":
+            d=dict(a); self.cur=[d.get("href") or "",d.get("aria-label") or "",[]]
+    def handle_data(self,d):
+        if self.cur: self.cur[2].append(d)
+    def handle_endtag(self,t):
+        if t=="a" and self.cur:
+            h,al,tx=self.cur; self.links.append((h," ".join(("".join(tx) or al).split()))); self.cur=None
+
+platforms={"open.spotify.com":"Spotify","spotify.com":"Spotify","music.apple.com":"Apple Music","itunes.apple.com":"Apple Music","deezer.com":"Deezer","www.deezer.com":"Deezer","link.deezer.com":"Deezer","youtube.com":"YouTube","www.youtube.com":"YouTube","youtu.be":"YouTube","music.youtube.com":"YouTube Music","soundcloud.com":"SoundCloud","www.soundcloud.com":"SoundCloud","bandcamp.com":"Bandcamp","song.link":"Songlink","album.link":"Songlink","odesli.co":"Odesli","tidal.com":"TIDAL","listen.tidal.com":"TIDAL","music.amazon.com":"Amazon Music"}
+catalog={}
+for l,source in raw.items():
+    parser=Links(); parser.feed(source)
+    for h,label in parser.links:
+        u=urlsplit(h)
+        host=(u.hostname or "").lower()
+        platform=platforms.get(host) or ("Bandcamp" if host.endswith(".bandcamp.com") else None)
+        if u.scheme=="https" and platform and u.path.strip("/") and not u.username and not u.password:
+            # Keep source URLs; strip only fragments for deduplication (video IDs may be query parameters).
+            key=(host.removeprefix("www."),u.path.rstrip("/"),u.query)
+            entry=catalog.setdefault(key,{"url":h,"platform":platform,"labels":{}})
+            entry["labels"].setdefault(l,label)
+print("Music source links:",len(catalog))
+
+def accessible(s, lang):
+    css="""<style id="warp-a11y">.warp-skip{position:fixed;left:1rem;top:1rem;transform:translateY(-200%);z-index:10000;background:#fff;color:#111;padding:.75rem 1rem;border-radius:.3rem}.warp-skip:focus{transform:none}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #e6bd52;outline-offset:3px}.warp-catalog-link{display:inline-block;margin:.35rem .5rem}</style>"""
+    main=re.search(r"<main\b[^>]*>",s,re.I)
+    target=attr(main.group(),"id") if main else ""
+    if main and not target:
+        target="warp-main"
+        s=s[:main.end()-1]+' id="warp-main"'+s[main.end()-1:]
+    if not main:
+        h=re.search(r"<h1\b[^>]*>",s,re.I)
+        if h:
+            target=attr(h.group(),"id") or "warp-main"
+            if not attr(h.group(),"id"): s=s[:h.end()-1]+' id="warp-main"'+s[h.end()-1:]
+    if target and "warp-skip" not in s:
+        skip='<a class="warp-skip" href="#'+escape(target,quote=True)+'">'+("Sari la conținut" if lang=="ro" else "Skip to content")+'</a>'
+        s=re.sub(r"<body\b[^>]*>",lambda m:m.group()+skip,s,count=1,flags=re.I)
+    # A native focus target, only when we added the ID.
+    s=re.sub(r'(<(?:main|h1)\b[^>]*\bid="warp-main")([^>]*>)',lambda m:m.group(0) if "tabindex=" in m.group(0).lower() else m.group(1)+' tabindex="-1"'+m.group(2),s,count=1,flags=re.I)
+    return in_head(s,css)
+
+titles={"ro":"WARP Digital King – Artist și muzică electronică","en":"WARP Digital King – Electronic Music Artist"}
+desc={"ro":"Site-ul WARP Digital King: muzică electronică, albume, videoclipuri și linkuri către platformele muzicale.","en":"WARP Digital King: electronic music, releases, music videos and links to music platforms."}
+for l,(p,u) in pages.items():
+    s=metadata(raw[l],l,pages,titles[l],desc[l])
+    types=existing_types(s)
+    graph=[]
+    if l=="ro" and "WebSite" not in types:
+        graph.append({"@type":"WebSite","@id":origin+"/#website","url":origin+"/","name":"WARP Digital King","inLanguage":["ro","en"]})
+    if not types.intersection({"WebPage","ProfilePage","CollectionPage"}):
+        graph.append({"@type":"WebPage","url":origin+u,"name":titles[l],"inLanguage":l,"about":{"@type":"Person","name":"WARP Digital King"}})
+    if graph: s=in_head(s,ld({"@context":"https://schema.org","@graph":graph}))
+    destination=music[l][1]
+    if not re.search(r'''href\s*=\s*["'](?:'''+re.escape(origin)+r''')?'''+re.escape(destination)+r'''["']''',s,re.I):
+        link='<a class="warp-catalog-link" href="'+destination+'">'+("Catalog muzical" if l=="ro" else "Music catalog")+'</a>'
+        if re.search(r"</nav\s*>",s,re.I):
+            s=re.sub(r"</nav\s*>",lambda m:link+m.group(),s,count=1,flags=re.I)
+        else:
+            s=re.sub(r"</body\s*>",lambda m:'<p>'+link+'</p>'+m.group(),s,count=1,flags=re.I)
+    s=accessible(s,l)
+    p.write_text(s,encoding="utf-8")
+
+catalog_css="""<style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101014;color:#f5f2eb;font:1rem/1.65 system-ui,-apple-system,sans-serif}header,main,footer{max-width:70rem;margin:auto;padding:1.3rem clamp(1rem,4vw,3rem)}header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid #39343a}nav{display:flex;flex-wrap:wrap;gap:1rem}a{color:#f3cf75;text-underline-offset:.2em}a:focus-visible{outline:3px solid #f3cf75;outline-offset:4px}h1,h2{line-height:1.2;color:#fff}h1{font-size:clamp(2rem,6vw,3.8rem);margin:.65em 0 .4em}p{max-width:66ch}ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}li{padding:1rem;border:1px solid #514b43;border-radius:.7rem;background:#1b1a20;overflow-wrap:anywhere}li a{display:block;font-weight:650}small{color:#d8d1c5}footer{border-top:1px solid #39343a}.brand{font-weight:750;letter-spacing:.08em;text-decoration:none}.eyebrow{letter-spacing:.12em;color:#e8c46d;font-size:.85rem;text-transform:uppercase}</style>"""
+for l,(p,u) in music.items():
+    ro=l=="ro"
+    other="en" if ro else "ro"
+    title="Catalog muzical | WARP Digital King" if ro else "Music catalog | WARP Digital King"
+    description="Descoperă muzica WARP Digital King și linkurile muzicale publicate pe site-ul oficial." if ro else "Discover WARP Digital King's music and the music links published on the official website."
+    items=[]
+    for entry in catalog.values():
+        platform=entry["platform"]
+        label=entry["labels"].get(l) or entry["labels"].get(other) or platform
+        label=label.strip()[:160] or platform
+        items.append('<li><a href="'+escape(entry["url"],quote=True)+'">'+escape(label)+'</a><small>'+escape(platform)+'</small></li>')
+    listing="<ul>"+ "".join(items)+"</ul>" if items else '<p>'+("Linkurile către lansări vor fi adăugate pe măsură ce sunt confirmate." if ro else "Release links will be added when confirmed.")+'</p>'
+    main_title="Catalog muzical" if ro else "Music catalog"
+    intro="Explorează muzica electronică, albumele și videoclipurile WARP Digital King. Linkurile de mai jos provin din paginile existente ale site-ului." if ro else "Explore WARP Digital King's electronic music, releases and music videos. The links below come from the existing website pages."
+    nav_home="Acasă" if ro else "Home"
+    link_title="Ascultă și descoperă" if ro else "Listen and discover"
+    note="Disponibilitatea lansărilor și statisticile sunt stabilite de platformele muzicale." if ro else "Release availability and statistics are determined by the music platforms."
+    s='<!doctype html><html lang="'+l+'"><head><meta charset="utf-8"><title>'+escape(title)+'</title>'+catalog_css+'</head><body><header><a class="brand" href="'+pages[l][1]+'">WARP DIGITAL KING</a><nav aria-label="'+("Navigare" if ro else "Navigation")+'"><a href="'+pages[l][1]+'">'+nav_home+'</a><a href="'+music[other][1]+'" hreflang="'+other+'" lang="'+other+'">'+("English" if ro else "Română")+'</a></nav></header><main><p class="eyebrow">WARP DIGITAL KING / 2027</p><h1>'+main_title+'</h1><p>'+intro+'</p><h2>'+link_title+'</h2>'+listing+'<p><small>'+note+'</small></p></main><footer><a href="'+pages[l][1]+'">'+("Site oficial" if ro else "Official website")+'</a></footer></body></html>'
+    s=metadata(s,l,music,title,description,True)
+    s=in_head(s,ld({"@context":"https://schema.org","@type":"CollectionPage","url":origin+u,"name":title,"description":description,"inLanguage":l,"about":{"@type":"Person","name":"WARP Digital King"}}))
+    s=accessible(s,l)
+    p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text(s,encoding="utf-8")
+
+# Retain valid existing sitemap destinations, with one entry per canonical path.
+ns="http://www.sitemaps.org/schemas/sitemap/0.9"
+ET.register_namespace("",ns)
+sitemap=root/"sitemap.xml"
+old=ET.parse(sitemap)
+assert old.getroot().tag in ("{"+ns+"}urlset","urlset"), "Unexpected sitemap format"
+urls={}
+for node in old.getroot():
+    loc=next((x for x in node if x.tag.rsplit("}",1)[-1]=="loc"),None)
+    if loc is None or not loc.text: continue
+    parsed=urlsplit(loc.text.strip())
+    if parsed.scheme!="https" or parsed.netloc!=urlsplit(origin).netloc or parsed.query or parsed.fragment: continue
+    path=parsed.path or "/"
+    dest=root/path.lstrip("/")
+    if dest.is_dir(): path=path.rstrip("/")+"/"; dest=dest/"index.html"
+    if dest.is_file() and dest.resolve().is_relative_to(root.resolve()) and dest.suffix==".html":
+        if path.endswith("/index.html"): path=path[:-10]
+        urls[origin+path]=True
+for p,u in list(pages.values())+list(music.values()): urls[origin+u]=True
+tree=ET.Element("{"+ns+"}urlset")
+for url in sorted(urls):
+    e=ET.SubElement(tree,"{"+ns+"}url"); ET.SubElement(e,"{"+ns+"}loc").text=url
+ET.ElementTree(tree).write(sitemap,encoding="utf-8",xml_declaration=True)
+(root/"robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: "+origin+"/sitemap.xml\n",encoding="utf-8")
+assert verification.read_bytes()==verification_before
+assert len(ET.parse(sitemap).getroot())==len(urls)
+for l,(p,u) in list(pages.items())+list(music.items()):
+    h=p.read_text(encoding="utf-8")
+    links=[attrs(m.group()) for m in re.finditer(r"<link\b[^>]*>",h,re.I)]
+    canonical=[a.get("href") for a in links if "canonical" in a.get("rel","").lower().split()]
+    assert canonical==[origin+u], (p,canonical)
+    assert {a.get("hreflang") for a in links if a.get("hreflang")} >= {"ro","en","x-default"}
+    assert origin+u in urls
+    assert re.search(r"<html\b[^>]*\blang=\""+l+r"\"",h,re.I)
+    print("SEO PASS",u,"canonical, language, hreflang, sitemap; bytes",p.stat().st_size)
+print("SEO PASS robots.txt, sitemap:",len(urls),"unique URLs; Google verification unchanged")
+PY
