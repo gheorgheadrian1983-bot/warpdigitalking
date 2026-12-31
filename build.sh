@@ -227,6 +227,45 @@ const b=document.getElementById('tt-load');b.addEventListener('click',function()
             base.write_text(h,encoding="utf-8")
 print("TikTok catalog:",len(known_titles),"historically identified titles;",len(known_links),"artist supplied video links; full profile linked")
 
+
+# WARP EPK 2027: verified portfolio links and bilingual booking pages.
+epk={"ro":(root/"press/index.html","/press/"),"en":(root/"en/press/index.html","/en/press/")}
+official_links=[
+("ONE — Spotify","https://open.spotify.com/album/2FQchjhEADDu1rH8qK7FZH"),
+("THE SOUND — Spotify","https://open.spotify.com/album/5JiLuTv8EyujaSZdTK5Fjv"),
+("Wired AI Radio","https://wiredairadio.com/artist/3b2d1499-fb0c-4124-9c24-db004c1a1bfc"),
+("TikTok — @digital.king59","https://www.tiktok.com/@digital.king59"),
+("YouTube — WARPDigitalKing","https://www.youtube.com/@WARPDigitalKing")]
+for l,(p,u) in epk.items():
+    ro=l=="ro"; other="en" if ro else "ro"
+    label="Presă și booking" if ro else "Press & booking"
+    title=label+" | WARP Digital King"
+    description=("Portofoliu artistic, albume, radio și contact pentru evenimente." if ro else "Artist portfolio, releases, radio and event booking contact.")
+    bio=("WARP Digital King este proiectul muzical independent al lui Adrian Gheorghe din București, România. Proiectul explorează muzica electronică, dance, bass și sound design experimental, cu muzică și videoclipuri realizate cu ajutorul AI." if ro else "WARP Digital King is the independent music project of Adrian Gheorghe from Bucharest, Romania, exploring electronic music, dance, bass and experimental sound design through AI-assisted music and video production.")
+    status=("Wired AI Radio a confirmat prin email intrarea în rotație a cinci melodii. HotHits a confirmat includerea a două videoclipuri în coada de difuzare; difuzarea efectivă nu este confirmată. AXENMAG a aprobat o recenzie pentru ONE, încă nepublicată la data de 31 decembrie 2026." if ro else "Wired AI Radio confirmed five tracks in rotation by email. HotHits confirmed two music videos were queued; actual airplay is not confirmed. AXENMAG approved a review of ONE, not yet verified as published as of 31 December 2026.")
+    show=("Concept scenic propus: set electronic de 45–60 minute, cu selecție de piese și elemente vizuale futuriste. Formatul, disponibilitatea și cerințele tehnice se stabilesc cu organizatorul. Nu sunt anunțate concerte confirmate." if ro else "Proposed live concept: a 45–60 minute electronic set with selected tracks and futuristic visuals. Format, availability and technical requirements are subject to discussion with the organizer. No confirmed shows are announced.")
+    listing="<ul>"+"".join('<li><a href="'+escape(h,quote=True)+'">'+escape(t)+'</a></li>' for t,h in official_links)+"</ul>"
+    nav='<nav aria-label="'+("Navigare" if ro else "Navigation")+'"><a href="'+pages[l][1]+'">'+("Acasă" if ro else "Home")+'</a><a href="'+music[l][1]+'">'+("Muzică" if ro else "Music")+'</a><a href="'+epk[other][1]+'" hreflang="'+other+'" lang="'+other+'">'+("English" if ro else "Română")+'</a></nav>'
+    h='<!doctype html><html lang="'+l+'"><head><meta charset="utf-8"><title>'+escape(title)+'</title>'+catalog_css+'</head><body><header><a class="brand" href="'+pages[l][1]+'">WARP DIGITAL KING</a>'+nav+'</header><main><p class="eyebrow">ELECTRONIC PRESS KIT / 2027</p><h1>'+label+'</h1><p>'+bio+'</p><h2>'+("Portofoliu" if ro else "Portfolio")+'</h2>'+listing+'<h2>'+("Radio și presă" if ro else "Radio and press")+'</h2><p>'+status+'</p><h2>'+("Concept de spectacol" if ro else "Proposed live show")+'</h2><p>'+show+'</p><h2>Booking</h2><p>'+("Pentru concerte, festivaluri, cluburi și evenimente, contact:" if ro else "For concerts, festivals, clubs and events, contact:")+' <a href="mailto:warpdigitalking@gmail.com">warpdigitalking@gmail.com</a></p></main><footer><a href="'+pages[l][1]+'">'+("Site oficial" if ro else "Official website")+'</a></footer></body></html>'
+    h=metadata(h,l,epk,title,description,True)
+    h=in_head(h,ld({"@context":"https://schema.org","@type":"WebPage","url":origin+u,"name":title,"inLanguage":l,"about":{"@type":"Person","name":"WARP Digital King","sameAs":[official_links[2][1],official_links[3][1],official_links[4][1]]}}))
+    h=accessible(h,l)
+    p.parent.mkdir(parents=True,exist_ok=True); p.write_text(h,encoding="utf-8")
+    for base,_ in (pages[l],music[l],tt[l]):
+        h=base.read_text(encoding="utf-8")
+        if 'href="'+u+'"' not in h:
+            link='<a class="warp-catalog-link" href="'+u+'">'+label+'</a>'
+            if re.search(r"</nav\s*>",h,re.I): h=re.sub(r"</nav\s*>",lambda m:link+m.group(),h,count=1,flags=re.I)
+            else: h=re.sub(r"</body\s*>",lambda m:'<p>'+link+'</p>'+m.group(),h,count=1,flags=re.I)
+        # Add direct links only when absent; preserve the existing design.
+        if base==music[l][0]:
+            missing=[(t,url) for t,url in official_links[:3] if url not in h]
+            if missing:
+                section='<section><h2>'+("Albume și radio" if ro else "Albums and radio")+'</h2><ul>'+"".join('<li><a href="'+escape(url,quote=True)+'">'+escape(t)+'</a></li>' for t,url in missing)+'</ul></section>'
+                h=re.sub(r"</main\s*>",lambda m:section+m.group(),h,count=1,flags=re.I)
+        base.write_text(h,encoding="utf-8")
+print("EPK: RO/EN, direct album and radio links, booking concept and contact")
+
 # Retain valid existing sitemap destinations, with one entry per canonical path.
 ns="http://www.sitemaps.org/schemas/sitemap/0.9"
 ET.register_namespace("",ns)
@@ -245,7 +284,7 @@ for node in old.getroot():
     if dest.is_file() and dest.resolve().is_relative_to(root.resolve()) and dest.suffix==".html":
         if path.endswith("/index.html"): path=path[:-10]
         urls[origin+path]=True
-for p,u in list(pages.values())+list(music.values())+list(tt.values()): urls[origin+u]=True
+for p,u in list(pages.values())+list(music.values())+list(tt.values())+list(epk.values()): urls[origin+u]=True
 tree=ET.Element("{"+ns+"}urlset")
 for url in sorted(urls):
     e=ET.SubElement(tree,"{"+ns+"}url"); ET.SubElement(e,"{"+ns+"}loc").text=url
@@ -253,7 +292,7 @@ ET.ElementTree(tree).write(sitemap,encoding="utf-8",xml_declaration=True)
 (root/"robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: "+origin+"/sitemap.xml\n",encoding="utf-8")
 assert verification.read_bytes()==verification_before
 assert len(ET.parse(sitemap).getroot())==len(urls)
-for l,(p,u) in list(pages.items())+list(music.items())+list(tt.items()):
+for l,(p,u) in list(pages.items())+list(music.items())+list(tt.items())+list(epk.items()):
     h=p.read_text(encoding="utf-8")
     links=[attrs(m.group()) for m in re.finditer(r"<link\b[^>]*>",h,re.I)]
     canonical=[a.get("href") for a in links if "canonical" in a.get("rel","").lower().split()]
