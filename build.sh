@@ -513,3 +513,43 @@ for route in routes.values():
         node=ET.SubElement(tree.getroot(),"{"+ns+"}url");ET.SubElement(node,"{"+ns+"}loc").text=origin+route
 tree.write(sitemap,encoding="utf-8",xml_declaration=True)
 WARP_ART_PY
+
+
+# WARP DIGITAL ART — original artwork previews, uploaded as a single ZIP.
+python3 - <<'WARP_ART_IMAGES_PY'
+from pathlib import Path
+import re, zipfile
+root=Path("public")
+archive=Path("warp-art-images.zip")
+if archive.is_file():
+    expected={f"wda-{i:03d}.webp" for i in range(1,22)}
+    target=root/"art"/"images"
+    target.mkdir(parents=True,exist_ok=True)
+    with zipfile.ZipFile(archive) as z:
+        assert set(z.namelist())==expected, "Unexpected gallery archive entries"
+        assert z.testzip() is None, "Damaged gallery archive"
+        for name in sorted(expected):
+            info=z.getinfo(name)
+            assert 0<info.file_size<=5_000_000, "Invalid artwork size"
+            data=z.read(name)
+            assert data[:4]==b"RIFF" and data[8:12]==b"WEBP", "Invalid artwork format"
+            (target/name).write_bytes(data)
+    for lang,page in [("ro",root/"art/index.html"),("en",root/"en/art/index.html")]:
+        h=page.read_text(encoding="utf-8")
+        def artwork(m):
+            ident=m.group(1)
+            title=m.group(2)
+            url="/art/images/wda-"+ident+".webp"
+            alt=title.replace('"',"&quot;")
+            return m.group(0)+'<a class="art-image" href="'+url+'"><img loading="lazy" decoding="async" src="'+url+'" alt="'+alt+'"></a>'
+        h,count=re.subn(r'<span class="num">WDA (\d{3})</span><h3>(.*?)</h3>',artwork,h)
+        assert count==21, "Missing catalog entries"
+        note=("Expoziție cu 21 de lucrări recuperate din arhiva creativă, afișate în versiuni WebP optimizate, cu titluri de expoziție în română și engleză. Postările TikTok sunt prezentate separat; asocierea individuală nu a fost verificată." if lang=="ro" else "Exhibition of 21 artworks recovered from the creative archive, displayed as optimized WebP images with bilingual exhibition titles. TikTok posts are presented separately; individual matches have not been verified.")
+        h=re.sub(r'<p class="note">.*?</p>',lambda m:'<p class="note">'+note+'</p>',h,count=1)
+        css='<style>.art-image{display:block;background:#111014;border-radius:4px;overflow:hidden;margin:.7rem 0}.art-image img{display:block;width:100%;height:auto;max-height:520px;object-fit:contain}.art-image:focus-visible{outline:2px solid #e5c27b}</style>'
+        h=h.replace("</head>",css+"</head>",1)
+        page.write_text(h,encoding="utf-8")
+        print("ART IMAGES PASS",lang,count)
+else:
+    print("ART IMAGES: archive not yet uploaded; catalog remains accessible")
+WARP_ART_IMAGES_PY
