@@ -453,3 +453,63 @@ for route in paths.values():
         node=ET.SubElement(tree.getroot(),"{"+ns+"}url"); ET.SubElement(node,"{"+ns+"}loc").text=origin+route
 tree.write(sitemap,encoding="utf-8",xml_declaration=True)
 WARP_WISDOM_PY
+
+
+# WARP DIGITAL ART — bilingual exhibition catalog and published TikTok works.
+python3 - "$origin" <<'WARP_ART_PY'
+from pathlib import Path
+from html import escape
+import json,re,sys,xml.etree.ElementTree as ET
+root=Path("public")
+origin=sys.argv[1].rstrip("/")
+groups=json.loads(r'''[["Timp, putere și cunoaștere","Time, Power & Knowledge",[["Zeița Dreptății – Portalul Timpului","Lady Justice – The Portal of Time"],["Stăpânul Timpului – Mecanismul Cosmic","Key Time Master – Cosmic Clockwork"],["Gardianul Cheilor Eternității","Guardian of the Keys of Eternity"],["Durerea Regelui Cosmic","The Cosmic King's Sorrow"],["Tronul Inimii Goale","Throne of the Empty Heart"],["Dansul din Altă Dimensiune","Dance from Another Dimension"],["Maeștrii Cuvintelor – Portalul Cunoașterii","Masters of Words – The Portal of Knowledge"]]],["Renașterea digitală WARP","WARP Digital Renaissance",[["Imperiul Cosmic de Neon","Neon Cosmic Empire"],["Eroarea Eternității","The Glitch of Eternity"],["Orașul Formelor Imposibile","City of Impossible Forms"],["Ascensiunea Renașterii Electronice","Electronic Renaissance Ascension"],["Galeria Renașterii de Neon","Neon Renaissance Gallery"],["Renașterea prin Sunet","Rebirth Through Sound"],["Renașterea Universului","Cosmic Renaissance"],["Noapte Înstelată în Era Digitală","Starry Night in the Digital Age"],["Arcul de la Sfârșitul Timpului","Arc at the End of Time"],["Ultima Lumină a Lumii","The Last Light of the World"]]],["Arta sacră și arhitectura bizantină","Sacred Art & Byzantine Architecture",[["Biserica Luminii de Aur","Church of Golden Light"],["Sanctuarul de Aur","The Golden Sanctuary"],["Altarul Luminii de Cristal","Altar of Crystal Light"],["Lumina Rugăciunii","The Light of Prayer"]]]]''')
+posts=json.loads(r'''["7707407986049797398","7707408140744150294","7707408260084616470","7707408431321238806","7707408669629025558","7707408900340845846","7707409050199231766","7707409282651786518","7707409501695053078","7707409663792303382"]''')
+routes={"ro":"/art/","en":"/en/art/"}
+css="""<style>:root{color-scheme:dark;--gold:#e5c27b}*{box-sizing:border-box}body{margin:0;background:#111014;color:#f4eee4;font:17px/1.6 system-ui,sans-serif}header,main,footer{max-width:1100px;margin:auto;padding:1.4rem clamp(1rem,4vw,2.4rem)}header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid #554631}nav{display:flex;flex-wrap:wrap;gap:1rem}a{color:var(--gold)}a:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}h1{font-size:clamp(2rem,7vw,4rem);line-height:1.1}h1,h2{color:var(--gold)}h3{margin:.5rem 0}small,.note{color:#c6bec7}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}.tile{background:#1d1b22;border:1px solid #62533a;padding:1rem;border-radius:8px}.num{color:var(--gold);letter-spacing:.1em;font-size:.8rem}iframe{display:block;width:100%;height:520px;max-width:325px;border:0;margin:1rem auto}.brand{font-weight:bold;letter-spacing:.08em;text-decoration:none}.eyebrow{letter-spacing:.13em;color:var(--gold);font-size:.85rem}button{background:#2a2520;color:var(--gold);border:1px solid #a48a56;padding:.6rem 1rem;border-radius:5px;font:inherit;cursor:pointer}</style>"""
+for lang,route in routes.items():
+    i=0 if lang=="ro" else 1; other="en" if i==0 else "ro"; home="/" if i==0 else "/en/"
+    label="Artă digitală" if i==0 else "Digital Art"
+    title="WARP Digital Art — Adrian Gheorghe"
+    description=("Expoziție de artă digitală asistată de AI, suprarealism, renaștere digitală și arhitectură sacră." if i==0 else "An exhibition of AI-assisted digital art, surrealism, digital renaissance and sacred architecture.")
+    head='<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><meta name="description" content="'+escape(description,quote=True)+'"><meta name="robots" content="index, follow"><link rel="canonical" href="'+origin+route+'">'
+    for l,path in routes.items():head+='<link rel="alternate" hreflang="'+l+'" href="'+origin+path+'">'
+    head+='<link rel="alternate" hreflang="x-default" href="'+origin+routes["ro"]+'"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+escape(description,quote=True)+'"><meta property="og:url" content="'+origin+route+'"><meta property="og:site_name" content="WARP Digital King">'
+    schema={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":origin+route,"inLanguage":lang,"about":{"@id":origin+"/#artist"},"isPartOf":{"@id":origin+"/#website"}}
+    head+='<script type="application/ld+json">'+json.dumps(schema,ensure_ascii=False)+'</script>'
+    nav='<header><a class="brand" href="'+home+'">WARP DIGITAL KING</a><nav><a href="'+home+'">'+("Acasă" if i==0 else "Home")+'</a><a href="'+home+'wisdom/">'+("Filozofie" if i==0 else "Philosophy")+'</a><a href="'+routes[other]+'" hreflang="'+other+'" lang="'+other+'">'+("English" if i==0 else "Română")+'</a></nav></header>'
+    archive_note=("Catalog de 21 de imagini recuperate din arhiva creativă, cu titluri de expoziție propuse în română și engleză. Fișierele originale nu sunt încă găzduite pe site. Nu există o asociere verificată între fiecare titlu din catalog și fiecare postare TikTok." if i==0 else "Catalog of 21 images recovered from the creative archive, with proposed bilingual exhibition titles. The original image files are not yet hosted on this website. Individual catalog titles have not been verified against individual TikTok posts.")
+    body='<main><p class="eyebrow">WARP DIGITAL ART / 2027</p><h1>'+label+'</h1><p><strong>Adrian Gheorghe × ChatGPT</strong></p><p>'+escape(description)+'</p><p class="note">'+escape(archive_note)+'</p>'
+    n=0
+    for group in groups:
+        body+='<section><h2>'+escape(group[i])+'</h2><div class="grid">'
+        for pair in group[2]:
+            n+=1;body+='<article class="tile"><span class="num">WDA '+str(n).zfill(3)+'</span><h3>'+escape(pair[i])+'</h3><small lang="'+other+'">'+escape(pair[1-i])+'</small></article>'
+        body+='</div></section>'
+    body+='<section><h2>'+("Expoziția publicată pe TikTok" if i==0 else "Published TikTok exhibition")+'</h2><p>'+("10 postări de artă pop-art suprarealistă din 12 noiembrie 2026. Redarea se deschide la cerere, prin TikTok." if i==0 else "10 surrealist pop-art posts from 12 November 2026. Playback is loaded on request through TikTok.")+'</p><div class="grid">'
+    for j,pid in enumerate(posts,1):
+        link="https://www.tiktok.com/@digital.king59/video/"+pid
+        body+='<article class="tile"><h3>Pop Art / '+str(j).zfill(2)+'</h3><p><a href="'+link+'">'+("Postarea originală" if i==0 else "Original post")+'</a></p><button class="load-art" type="button" data-id="'+pid+'">'+("Redă pe site" if i==0 else "Play here")+'</button><div class="player"></div></article>'
+    body+='</div></section><p>'+("Expoziție artistică. Lucrările nu sunt oferite spre vânzare." if i==0 else "Art exhibition. The works are not offered for sale.")+'</p></main>'
+    js="""<script>document.querySelectorAll('.load-art').forEach(b=>b.addEventListener('click',()=>{if(!/^\d+$/.test(b.dataset.id))return;let f=document.createElement('iframe');f.src='https://www.tiktok.com/player/v1/'+b.dataset.id+'?autoplay=0';f.title='TikTok digital art';f.allow='fullscreen';f.allowFullscreen=true;b.nextElementSibling.appendChild(f);b.disabled=true;}));</script>"""
+    p=root/route.strip("/")/"index.html";p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text('<!doctype html><html lang="'+lang+'"><head>'+head+css+'</head><body>'+nav+body+'<footer>© Adrian Gheorghe · WARP Digital King</footer>'+js+'</body></html>',encoding="utf-8")
+    assert n==21
+    for name in ["index.html","music/index.html","press/index.html","wisdom/index.html","tiktok/index.html"]:
+        page=root/home.strip("/")/name
+        if not page.is_file():continue
+        h=page.read_text(encoding="utf-8")
+        if 'href="'+route+'"' not in h:
+            link='<a class="warp-catalog-link" href="'+route+'">'+label+'</a>'
+            if re.search(r"</nav\s*>",h,re.I):h=re.sub(r"</nav\s*>",lambda m:link+m.group(),h,count=1,flags=re.I)
+            else:h=re.sub(r"</body\s*>",lambda m:'<p>'+link+'</p>'+m.group(),h,count=1,flags=re.I)
+            page.write_text(h,encoding="utf-8")
+    print("ART PASS",route,n,"catalog entries",len(posts),"TikTok links")
+ns="http://www.sitemaps.org/schemas/sitemap/0.9"
+ET.register_namespace("",ns)
+sitemap=root/"sitemap.xml";tree=ET.parse(sitemap)
+known={e.text for e in tree.getroot().iter("{"+ns+"}loc")}
+for route in routes.values():
+    if origin+route not in known:
+        node=ET.SubElement(tree.getroot(),"{"+ns+"}url");ET.SubElement(node,"{"+ns+"}loc").text=origin+route
+tree.write(sitemap,encoding="utf-8",xml_declaration=True)
+WARP_ART_PY
